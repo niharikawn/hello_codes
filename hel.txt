@@ -1,0 +1,775 @@
+# Install limma if you haven’t already
+
+install.packages("BiocManager")
+
+BiocManager::install("limma")
+
+
+# Load the package
+
+library(limma)
+
+
+# Now you can use readTargets()
+
+targets <- readTargets("Targets.txt")
+
+
+list.files()
+
+targets <- readTargets()
+
+RG <- read.maimages(targets$FileName, source="agilent")
+
+list.files()
+
+
+targets
+
+png("green_background.png")
+
+boxplot(log2(RG$Gb), main="Green background (log2)")
+
+dev.off()
+
+
+png("red_background.png")
+
+boxplot(log2(RG$Rb), main="Red background (log2)")
+
+dev.off()
+
+
+RG$printer <- getLayout(RG$genes)
+
+
+MA.none <- normalizeWithinArrays(RG, method="none")
+
+
+png("MAplot_array1.png")
+
+plotMA(MA.none, array=1)
+
+dev.off()
+
+
+plotMA3by2(RG)
+
+
+png("printtip_loess_before.png")
+
+plotPrintTipLoess(MA.none)
+
+dev.off()
+
+
+MA <- normalizeWithinArrays(RG)
+
+
+
+png("printtip_loess_after.png")
+
+plotPrintTipLoess(MA)
+
+dev.off()
+
+
+png("Mvalues_before.png")
+
+boxplot(MA.none$M ~ col(MA.none$M), main="M-values before normalization")
+
+dev.off()
+
+
+png("Mvalues_after.png")
+
+boxplot(MA$M ~ col(MA$M), main="M-values after normalization")
+
+dev.off()
+
+
+
+list.files(pattern = "\\.png$")
+
+
+# Boxplots (appear in Plots panel)
+
+boxplot(log2(RG$Gb), main="Green background (log2)")
+
+boxplot(log2(RG$Rb), main="Red background (log2)")
+
+
+# MA values (unnormalized)
+
+MA.none <- normalizeWithinArrays(RG, method="none")
+
+
+# MA-plot (appears in Plots panel)
+
+plotMA(MA.none, array=3)
+
+
+# Six MA-plots per page
+
+plotMA3by2(RG)   # will show plots in Plots panel too
+
+
+# Print-tip loess
+
+plotPrintTipLoess(MA.none)
+
+
+# Normalize
+
+MA <- normalizeWithinArrays(RG)
+
+
+# Print-tip loess after normalization
+
+plotPrintTipLoess(MA)
+
+
+# Boxplots of M-values
+
+boxplot(MA.none$M ~ col(MA.none$M), main="M-values before normalization")
+
+boxplot(MA$M ~ col(MA$M), main="M-values after normalization")
+
+
+##################
+##LIMMA (Microarray)
+
+install.packages("limma")
+library("limma")
+targets <- readTargets("Targets.txt")
+RG <- read.maimages(targets$FileName, source="agilent")
+files <- targets[,c("Cy3","Cy5")] 
+x <- read.maimages(targets, source="agilent", green.only=TRUE)
+summary(x$E)
+plotMD(RG)
+plotMD(RG, array=2, main="Sample 2")
+plotMD(RG, array=3, main="Sample 3")
+plotMD(RG, array=4, main="Sample 4")
+plotMD(RG, array=5, main="Sample 5")
+plotMD(RG, array=6, main="Sample 6")
+boxplot(data.frame(log2(RG$Gb)),main="Green background")
+boxplot(data.frame(log2(RG$Rb)),main="Red background")
+imageplot(log2(RG$Gb[,1]),RG$printer)
+plotDensities(RG)
+MA.p <-normalizeWithinArrays(RG) 
+plotDensities(MA.p)
+MA.pAq <- normalizeBetweenArrays(MA.p, method="Aquantile")
+plotDensities(MA.pAq)
+MA.q <- normalizeBetweenArrays(RG, method="quantile") 
+plotDensities(MA.q, col="blue")
+
+# Density plot after quantile normalisation 
+
+design <- modelMatrix(targets, ref ="normal")
+fit <- lmFit(MA.q,design)
+eb <- eBayes(fit)
+tb <- topTable (eb, adjust.method="BH")
+tt <- topTable(eb, n=nrow(MA.q))
+
+topGenes <- tt[tt[, "P.Value"]<0.05,]
+select <- rownames(topGenes)
+
+select <- as.numeric(select)
+selectedProbes <- MA.q[select,]
+
+# Extract normalized M-values
+exprs <- MA.q$M
+
+# Use GeneName if available, otherwise ProbeName
+gene_labels <- ifelse(is.na(MA.q$genes$GeneName) | MA.q$genes$GeneName == "",
+                      MA.q$genes$ProbeName,
+                      MA.q$genes$GeneName)
+
+rownames(exprs) <- gene_labels
+
+# Get the top 30 indices from the DE results
+top30_idx <- head(order(tt$P.Value), 30) # 30 lowest p-values
+
+# Subset expression matrix
+expr_top30 <- exprs[top30_idx, ]
+
+# Ensure rownames are unique for pheatmap
+rownames(expr_top30) <- make.unique(rownames(expr_top30))
+
+# Plot heatmap
+library(pheatmap)
+pheatmap(expr_top30,
+         scale = "row",
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         show_rownames = TRUE,
+         show_colnames = TRUE,
+         main = "Top 30 Differentially Expressed Genes")
+
+
+##Clusterprofiler
+
+gene_enrichment
+
+if (!require("BiocManager", quietly = TRUE))
+  install.packages("BiocManager")
+
+BiocManager::install("clusterProfiler")
+browseVignettes("clusterProfiler")
+if (!require("BiocManager", quietly = TRUE))
+  install.packages("BiocManager")
+
+BiocManager::install("org.Hs.eg.db", force=TRUE)
+library(org.Hs.eg.db)
+library(clusterProfiler)
+library(readxl)
+
+# Read Excel file (make sure sheet and column names match your file)
+gene_set_enrichment <- read_excel("gene_set_enrichment.xlsx")
+
+# Create named numeric vector for logFC values
+geneList <- gene_set_enrichment$log_fold
+names(geneList) <- gene_set_enrichment$gene_symbol
+
+# Filter significant genes (|logFC| > 2)
+gene_symbols <- names(geneList)[abs(geneList) > 2]
+
+# Convert SYMBOLs to Entrez IDs (required for enrichGO)
+gene.df <- bitr(gene_symbols, 
+                fromType = "SYMBOL",
+                toType = "ENTREZID",
+                OrgDb = org.Hs.eg.db)
+
+# Run GO enrichment (Biological Process ontology)
+ego <- enrichGO(gene = gene.df$ENTREZID,
+                OrgDb = org.Hs.eg.db,
+                keyType = "ENTREZID",
+                ont = "BP",
+                pAdjustMethod= "BH",
+                pvalueCutoff = 0.01,
+                qvalueCutoff = 0.05,
+                readable = TRUE)
+
+# Generate GO plot
+goplot(ego)
+
+###kmeans
+library(tidyverse) # data manipulation
+library(cluster) # clustering algorithms
+library(factoextra) #clustering algorithms & visualization
+df <- USArrests
+df <- na.omit(df) #qc-removal of na data 
+df <- scale(df) #normalization
+distance <- get_dist(df)
+fviz_dist(distance, gradient = list(low = "#00AFBB", mid = "white", high = "#FC4E07"))
+#kmeans
+k2 <- kmeans(df, centers = 2, nstart = 25)
+str(k2)
+fviz_cluster(k2, data = df)
+## std pairwise clusterplots
+df %>%
+  as_tibble() %>%
+  mutate(cluster = k2$cluster,
+         state = row.names(USArrests)) %>%
+  ggplot(aes(UrbanPop, Murder, color = factor(cluster), label = state)) +
+  geom_text()
+
+#kmeans continued
+k3 <- kmeans(df, centers = 3, nstart = 25)
+k4 <- kmeans(df, centers = 4, nstart = 25)
+k5 <- kmeans(df, centers = 5, nstart = 25)
+k6 <- kmeans(df, centers = 6, nstart = 25)
+k7 <- kmeans(df, centers = 7, nstart = 25)
+# plots to compare
+p1 <- fviz_cluster(k2, geom = "point", data = df) + ggtitle("k = 2")
+p2 <- fviz_cluster(k3, geom = "point", data = df) + ggtitle("k = 3")
+p3 <- fviz_cluster(k4, geom = "point", data = df) + ggtitle("k = 4")
+p4 <- fviz_cluster(k5, geom = "point", data = df) + ggtitle("k = 5")
+p5 <- fviz_cluster(k6, geom = "point", data = df) + ggtitle("k = 6")
+p6 <- fviz_cluster(k7, geom = "point", data = df) + ggtitle("k = 7")
+
+
+library(gridExtra)
+grid.arrange(p1, p2, p3, p4,p5,p6, nrow = 2)
+
+
+manuals:
+kmeans = https://uc-r.github.io/kmeans_clustering 
+Clusterprofiler = https://yula
+b-smu.top/biomedical-knowledge-mining-book/clusterprofiler-go.html
+
+##########
+
+#to get the working directory
+getwd()
+
+#to create directory
+#dir.create()
+
+#to set new directory
+setwd("/home/mansi/rpractice/")
+getwd()
+
+#to create a file
+#file.create()
+
+#to use round function
+round(3.14)
+round(1.6)
+
+#to get information about the function
+?round()
+
+#to get arguments about the function
+args(round)
+
+#to get 2 digits after decimals
+round(3.14159, digits=2)
+round(3.14159, 2)
+
+#creating object in r
+first_value <- 1
+first_value
+human_chr<-23
+human_chr
+
+#for letter values use double quotes, first_value is object and 1 is value
+fav_gene<-"gapA"
+fav_gene
+
+#r stores url in simple text, if you want active url , use - browseURL(url) , it opens a new window
+url<-"http://http.ensemblgenomes.org/pub/bacteria/release-39/fasta/bacteria_5_collection/escherichia_coli_b_str_rel606/"
+url
+browseURL("http://http.ensemblgenomes.org/pub/bacteria/release-39/fasta/bacteria_5_collection/escherichia_coli_b_str_rel606/")
+
+# reassigning
+fav_gene<-"sod1"
+fav_gene
+
+#to delete an object
+rm(fav_gene)
+
+#to check modes of the objects
+mode(first_value)
+mode(url)
+fav_gene<-"sod1"
+mode(fav_gene)
+
+#to check the class of the object
+class(first_value)
+class(fav_gene)
+numbers<-"1,2,3,4"
+mode(numbers)
+class(numbers)
+
+#mathematical operations
+1+1
+
+#to multiply the object
+human_chr * 2
+human_chr + 2
+
+#to use square root
+sqrt(5)
+2.236068 + 1
+3.236068 / 2
+round(1.618034, 2)
+
+#we can do this using single command
+round(1 + sqrt(5) / 2 , 3)
+round((1 + sqrt(5)/2), 3)
+round((1 + sqrt(5))/2, 3)
+#the last one is right , this indicates round function can take 2 arguments at a time
+
+#to use vectors, it is collection of values under single object
+#it is made using c() function that is combine
+snp_genes<- c("OXTR", "ACTN3", "AR")
+snp_genes
+mode(snp_genes)
+length(snp_genes)
+str(snp_genes)
+snp_genes[2]
+
+#to get 1st to 3rd value in the object
+snp_genes[1:3]
+snp_genes[1:2]
+snp_genes[c(1,3)]
+
+#to combine this expresssions
+snp_genes[c(2:3, 1)]
+
+#adding values to objects
+snp_genes<- c(snp_genes, "CYP1A1", "APOA5")
+snp_genes
+
+#to remove any value
+snp_genes[-4]
+snp_genes
+
+#to completely remove it, above one was only not printing it
+snp_genes<- snp_genes[-4]
+snp_genes
+
+#to add that value
+snp_genes[4]<-"CYP1A1"
+snp_genes
+
+#this one got replced for adding add it in the last only
+snp_genes[5]<-
+  "APOA5"
+snp_genes
+
+#to jump to next line without enter, use enter+shift
+snp_positions<-c("100", "150", "200", "250")
+snp_positions
+
+#to use logical subsetting
+snp_positions[snp_positions> 180]
+snp_positions>180
+snp_positions[c(FALSE, FALSE, TRUE, TRUE)]
+which(snp_positions> 180)
+which(snp_positions>200)
+is.na(snp_genes)
+is.na(snp_positions)
+c("OXTR", "oxtr") %in% snp_genes
+snps<- c("rs1", "rs2", "rs3")
+snp2<- c("3", "X", "15")
+snps
+snp2
+mode(snps)
+mode(snp2)
+
+#indexing
+combined<-c(snp_genes[1], snp_positions[1], snp2[1], snps[1])
+combined
+
+#to form lists
+snp_data<- list(genes= snp_genes,
+                positions= snp_positions,
+                snp= snps)
+snp_data
+str(snp_data)
+snp_data$positions
+snp_data$positions[1]
+
+#to list file
+#list.files()
+
+#to rename a file
+#file.rename("practice","practice.R")
+
+#to load file 
+#load()
+
+#to run the file
+#source()
+
+#to move a file for one directory to another
+file.rename(from = "/home/mansi/Downloads/combined_tidy_vcf.csv",
+            to = "/home/mansi/rpractice/combined_tidy_vcf.csv")
+
+#to give a name to the dtaa inside the file
+variants <- read.csv("/home/mansi/rpractice/combined_tidy_vcf.csv")
+
+#to check the dimensions
+dim(variants)
+
+#to get the summary 
+summary(variants)
+
+# to make a subset from the existing data
+subsets <- data.frame(variants[, c(1:3, 6)])
+
+#this makes a new dataframe called subset from the existing dataframe variants that contains columns 1-3 and 6
+
+#to check whats in the subset dataframe
+str(subsets)
+
+#to extract the alt column from the subject and assigning a new object to it
+alt_alleles <- subsets$ALT
+
+#to remove a subset
+rm(subsets)
+
+#to look at first few lines 
+head(variants)
+
+#to find all matching alleles with the given value
+alt_alleles == "A"
+#this finds all the matching alleles with nucleotide A and provides a true/false vector
+
+#to wrap all the values with nucleotide a in another index 
+alt_alleles[alt_alleles == "A"]
+# same for all A, T , G , C 
+
+#to combine all the single nucleotide changes in one index
+snp <- c(alt_alleles[alt_alleles=="A"], alt_alleles[alt_alleles=="T"], alt_alleles[alt_alleles=="G"], alt_alleles[alt_alleles=="C"])
+str(snp)
+
+#to generate a plot of this, but it is a vector so first create a new object using factor() function
+factor_snp <- factor(snp)
+
+#to check the vector
+str(factor_snp)
+
+#to get the summary of factor_snp
+summary(factor_snp)
+
+#to get the summary of snp
+summary(snp)
+
+#to generate a plot for factor_snp
+plot(factor_snp)
+
+#to create objcet for ordered factor_snp
+ordered_factor_snp <- factor(factor_snp, levels = names(sort(table(factor_snp))))
+
+#to generate plot for ordered_factor_snp
+plot(ordered_factor_snp)
+
+#to install a package 
+install.packages("ggplot2")
+install.packages("dplyr")
+
+#to # create a new data frame containing only observations from SRR2584863
+SRR2584863_variants <- variants[variants$sample_id == "SRR2584863", ]
+
+#new object
+snp_chromosomes <- c('3', '11', 'X', '6')
+
+#to check the type of the object
+typeof(snp_chromosomes)
+
+#new object
+snp_chromosomes_2 <- c(3, 11, 'X', 6)
+
+#new object
+snp_positions_2 <- c("8762685", "66560624", "67545785", "154039662")
+
+#to coerce object into numeric using as.numeric
+snp_positions_2 <- as.numeric(snp_positions_2)
+
+#to coerce an entire column
+variants$REF <- as.character(variants$REF)
+
+#to see the value that shows the number of filtered reads that support each of the reported variants
+max(variants$DP)
+
+#to sort a data frame using the order() function
+sorted_by_DP <- variants[order(variants$DP), ]
+
+#to rename the column names
+colnames(variants)[colnames(variants) == "sample_id"] <- "strain"
+
+#to check the column name (hint names are returned as a vector)
+colnames(variants)
+
+#to save objcet SRR2584863_variants into csv file
+write.csv(SRR2584863_variants, file = "/home/mansi/rpractice/SRR2584863_variants.csv")
+
+#to import an excel file, go to files, import dataset, from excel
+#to see first few lines of the excel file , use head()
+
+#to install a package
+install.packages("BiocManager")
+
+#to check if installed or not and to check the version
+BiocManager::version()
+
+#to install vcfR package in bioconductor
+BiocManager::install("vcfR")
+
+#to install packages 
+install.packages("dplyr") ## installs dplyr package
+install.packages("tidyr") ## installs tidyr package
+install.packages("ggplot2") ## installs ggplot2 package
+install.packages("readr") ## install readr package
+
+#to load the packages 
+library("dplyr") ## loads in dplyr package to use
+library("tidyr") ## loads in tidyr package to use
+library("ggplot2") ## loads in ggplot2 package to use
+library("readr") ## load in readr package to use
+
+#to see the columns in the file
+glimpse(variants)
+
+#to see selected columns
+select(variants, strain, REF, ALT, DP)
+
+#To select all columns except certain ones, put a “-” in front of the variable to exclude it
+select(variants, -CHROM)
+
+#to select columns that end with the letter “B”
+select(variants, ends_with("B"))
+
+#to choose rows
+filter(variants, strain == "SRR2584863")
+
+#rows for which the reference genome has T or G
+filter(variants, REF %in% c("T", "G"))
+
+#rows that have TRUE in the column INDEL
+filter(variants, INDEL)
+
+#rows that don't have missing data in the IDV column
+filter(variants, !is.na(IDV))
+
+#rows with QUAL values greater than or equal to 100
+filter(variants, QUAL >= 100)
+
+# this is equivalent to:
+# filter(variants, strain == "SRR2584863" & QUAL >= 100)
+filter(variants, strain == "SRR2584863", QUAL >= 100)
+
+# using `|` logical operator
+filter(variants, strain == "SRR2584863", (MQ >= 50 | QUAL >= 100))
+
+#uisng pipes (%>%) to use two functions together 
+variants %>%
+  filter(strain == "SRR2584863") %>%
+  select(REF, ALT, DP)
+
+#to create a new object with this smaller version of the data we can do so by assigning it a new name
+SRR2584863_variants <- variants %>%
+  filter(strain == "SRR2584863") %>%
+  select(REF, ALT, DP)
+
+#to use slice function
+SRR2584863_variants %>% slice(1:6)
+SRR2584863_variants %>% slice(10:25)
+
+#to add column to our dataset, use mutate fucntion
+variants %>%
+  mutate(POLPROB = 1 - (10 ^ -(QUAL/10)))
+
+#to use group_by() to tally the number of mutations detected in each sample using the function tally()
+variants %>%
+   group_by(strain) %>%
+  tally()
+
+#similar to group , count() function used 
+variants %>%
+  count(strain)
+
+#to view the mean, median, maximum, and minimum filtered depth (DP) for each sample
+variants %>%
+  group_by(strain) %>%
+  summarize(
+    mean_DP = mean(DP),
+    median_DP = median(DP),
+    min_DP = min(DP),
+    max_DP = max(DP))
+
+#to use varinats_wide
+variants_wide
+
+#pivot_wider() takes a data frame as the first argument, and two arguments: the column name that will become the columns and the column name that will become the cells in the wide data.
+#opposite done by pivot_longer()
+
+#to specify the names of the new columns, and here add -CHROM as this column shouldn’t be affected by the reshaping
+variants_wide %>%
+  + pivot_longer(-CHROM, names_to = "strain", values_to = "mean_DP")
+
+#to load the dataset
+variants <- read.csv("https://raw.githubusercontent.com/datacarpentry/genomics-r-intro/main/episodes/data/combined_tidy_vcf.csv")
+
+#use the ggplot() function and bind the plot to a specific data frame using the data argument
+ggplot(data = variants)
+
+#To build a ggplot, we will use the following basic template that can be used for different types of plots
+#ggplot(data = <DATA>, mapping = aes(<MAPPINGS>)) + <GEOM_FUNCTION>()
+
+#the actucal command
+ggplot(data = variants, aes(x = POS, y = DP))
+
+#after adding geom point
+ggplot(data = variants, aes(x = POS, y = DP)) +
+  geom_point()
+
+#assign plot to a variable
+coverage_plot <- ggplot(data = variants, aes(x = POS, y = DP))
+
+#draw the plot
+coverage_plot +
+  geom_point()
+
+## This is the correct syntax for adding layers
+coverage_plot +
+  geom_point()
+# This will not add the new layer and will return an error message
+coverage_plot
++ geom_point()
+
+#To start modifying this plot to extract more information from it. For instance, we can add transparency (alpha) to avoid over-plotting
+ggplot(data = variants, aes(x = POS, y = DP)) +
+  geom_point(alpha = 0.5)
+
+#to add color
+ggplot(data = variants, aes(x = POS, y = DP)) +
+  geom_point(alpha = 0.5, color = "blue")
+
+#to add color of sample_id
+ggplot(data = variants, aes(x = POS, y = DP, color = sample_id)) +
+  geom_point(alpha = 0.5)
+
+#to chnage geom point to geom line
+ggplot(data = variants, aes(x = POS, y = DP, color = sample_id)) +
+  geom_line(alpha = 0.5)
+
+#to add axis labels
+ggplot(data = variants, aes(x = POS, y = DP, color = sample_id)) +
+  geom_point(alpha = 0.5) +
+  labs(x = "Base Pair Position",
+       y = "Read Depth (DP)")
+
+#to add title
+ggplot(data = variants, aes(x = POS, y = DP, color = sample_id)) +
+  geom_point(alpha = 0.5) +
+  labs(x = "Base Pair Position",
+       y = "Read Depth (DP)",
+       title = "Read Depth vs. Position")
+
+#to save
+ggsave ("depth.pdf", width = 6, height = 4)
+
+#to chaneg font
+ggplot(data = variants, aes(x = POS, y = DP, color = sample_id)) +
+  geom_point(alpha = 0.5) +
+  labs(x = "Base Pair Position",
+       y = "Read Depth (DP)",
+       title = "Read Depth vs. Position") +
+  theme(text = element_text(family = "Bookman"))
+
+#to split our mapping quality plot into three panels, one for each sample, use faceting
+ggplot(data = variants, aes(x = POS, y = MQ, color = sample_id)) +
+  geom_point() +
+  labs(x = "Base Pair Position",
+       y = "Mapping Quality (MQ)") +
+  facet_grid(~ sample_id)
+
+#to customize horizontally or verticaly
+ggplot(data = variants, aes(x = POS, y = MQ, color = sample_id)) +
+  geom_point() +
+  labs(x = "Base Pair Position",
+       y = "Mapping Quality (MQ)") +
+  facet_grid(sample_id ~ .)
+
+#to remove the grid
+ggplot(data = variants, aes(x = POS, y = MQ, color = sample_id)) +
+  geom_point() +
+  labs(x = "Base Pair Position",
+       y = "Mapping Quality (MQ)") +
+  facet_grid(sample_id ~ .) +
+  theme_bw() +
+  theme(panel.grid = element_blank())
+
+#for bar plots
+ggplot(data = variants, aes(x = INDEL, fill = sample_id)) +
+  geom_bar() +
+  facet_grid(sample_id ~ .)
+
+#for density
+ggplot(data = variants, aes(x = DP)) +
+  geom_density()
